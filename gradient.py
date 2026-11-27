@@ -33,17 +33,28 @@ def project(v):
     return np.clip(v - right, l, h)
 
 
-def solve(eps=1e-10, max_iter=10000):
+def solve(eps=1e-10, max_iter=10000, *, alpha=None, x0=None, history=None):
     data.validate()
     l, d, u, p, C = data.l, data.d, data.u, data.p, data.C
     if eps <= 0 or max_iter < 1:
         raise ValueError("Точность и предел итераций должны быть положительными")
 
     # Начальное допустимое решение
-    x = l.copy()
+    if x0 is None:
+        x = l.copy()
+    else:
+        x0 = np.asarray(x0, dtype=float)
+        if x0.shape != l.shape or not np.all(np.isfinite(x0)):
+            raise ValueError("Начальная точка должна быть конечным вектором размера n")
+        x = project(x0)
 
     # Шаг градиентного метода
-    alpha = 1 / (2 * np.max(p))
+    if alpha is None:
+        alpha = 1 / (2 * np.max(p))
+    if not np.isfinite(alpha) or alpha <= 0:
+        raise ValueError("Шаг должен быть конечным положительным числом")
+    if history is not None:
+        history.append(x.copy())
 
     for iteration in range(1, max_iter + 1):
 
@@ -55,6 +66,8 @@ def solve(eps=1e-10, max_iter=10000):
 
         # Проекция на допустимое множество
         x_new = project(v)
+        if history is not None:
+            history.append(x_new.copy())
 
         # Проверка условия остановки
         if np.linalg.norm(x_new - x) <= eps:
