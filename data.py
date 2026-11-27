@@ -42,13 +42,19 @@ def objective_quadratic(x):
 # Целевая функция ПО-метода
 # минимизации линейного функционала
 def objective_projection_linear(x):
-    return -np.dot(p, x)
+    # Формула (37): постоянная p @ d не влияет на оптимальное решение.
+    return np.dot(p, d - x)
 
 
 # Целевая функция ПО-метода
 # минимизации евклидовой нормы
 def objective_norm(x):
-    return np.sum((d - x) ** 2)
+    # Формулы (45)–(46): квадрат взвешенной евклидовой нормы.
+    return np.sum(norm_weights() * (d - x) ** 2)
+
+
+def norm_weights():
+    return p / np.mean(p)
 
 # Проверка исходных ограничений
 def check_constraints(x, eps=1e-7):

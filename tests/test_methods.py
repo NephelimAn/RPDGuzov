@@ -57,10 +57,41 @@ class MethodsTest(unittest.TestCase):
         with patch.multiple(data, l=np.zeros(2), d=np.full(2, 2.),
                             u=np.full(2, 3.), p=np.array([2., 1.]),
                             C=2., names=["A", "B"]):
-            np.testing.assert_allclose(pr_enorm.solve()[0], [1., 1.], atol=1e-8)
+            # Неактивный эллипсоид: формула (50) даёт [4/3, 2/3].
+            x, iterations = pr_enorm.solve()
+            np.testing.assert_allclose(x, [4/3, 2/3], atol=1e-8)
+            self.assertEqual(iterations, 0)
+            self.assertAlmostEqual(data.objective_norm(x), 16/9)
             offset = 1 / np.sqrt(2)
             np.testing.assert_allclose(pr_linear.solve()[0],
                                        [1+offset, 1-offset], atol=1e-8)
+
+    def test_weighted_norm_active_ellipsoid_optimality(self):
+        x, iterations = pr_enorm.solve()
+        a, s = data.ellipsoid_parameters()
+        w = data.p / np.mean(data.p)
+        self.assertGreater(iterations, 0)
+        self.assertTrue(data.check_constraints(x))
+        self.assertTrue(data.check_ellipsoid(x))
+        self.assertAlmostEqual(np.sum(((x-a)/s)**2), 1., places=7)
+        # Условия ККТ достаточны для глобального минимума выпуклой задачи.
+        grad = 2*w*(x-data.d)
+        matrix = np.column_stack((np.ones(len(x)), 2*(x-a)/s**2))
+        multipliers = np.linalg.lstsq(matrix, -grad, rcond=None)[0]
+        self.assertGreaterEqual(multipliers[1], 0.)
+        np.testing.assert_allclose(grad + matrix @ multipliers, 0., atol=1e-7)
+
+    def test_norm_invariant_to_priority_scale(self):
+        x, _ = pr_enorm.solve()
+        value = data.objective_norm(x)
+        with patch.object(data, "p", data.p * 7):
+            np.testing.assert_allclose(pr_enorm.solve()[0], x, atol=1e-9)
+            self.assertAlmostEqual(data.objective_norm(x), value)
+
+    def test_linear_projection_criterion_matches_report(self):
+        x, _ = pr_linear.solve()
+        self.assertAlmostEqual(data.objective_projection_linear(x),
+                               data.objective_linear(x))
 
     def test_invalid_and_boundary_capacity(self):
         with patch.object(data, "C", 0.):
